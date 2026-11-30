@@ -101,6 +101,10 @@ Run the complete coursework evidence and reference-test checker from the reposit
 python3 work/R58-T048/check.py
 ```
 
+Additional modes:
+- `python3 work/R58-T048/check.py --include-disabled` runs the full test suite in a separate temporary copy with `@Disabled` annotations stripped.
+- `python3 work/R58-T048/check.py --self-test` verifies that `check.py` exits non-zero for the expected reason on broken-reference, zero-test, compile-error, and missing-report-directory failure cases.
+
 This runs `tools/course_checks/r58-t048.py`, verifies the real configuration and
 all three invalid fixtures, copies `exercises/practice/baffling-birthdays` into
 a disposable temporary directory, substitutes `.meta/src/reference/java/BafflingBirthdays.java`

@@ -15,6 +15,8 @@ Run the complete coursework evidence checker from the repository root:
 
 ```sh
 python3 work/R58-T048/check.py
+python3 work/R58-T048/check.py --include-disabled
+python3 work/R58-T048/check.py --self-test
 ```
 
 ## Files
