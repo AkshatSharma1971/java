@@ -1,0 +1,13 @@
+Gradle return code: 0
+Total tests in suite: 37
+Executed tests: 1
+Passed tests: 1
+Failed tests: 0
+Errored tests: 0
+Skipped tests (disabled in PokerTest.java): 36
+
+Micro-example assertions:
+PASS: normal micro-example output matches expected output
+PASS: pitfall micro-example output matches expected output
+PASS: hints.md contains exact normal micro-example output
+PASS: hints.md contains exact pitfall micro-example output
