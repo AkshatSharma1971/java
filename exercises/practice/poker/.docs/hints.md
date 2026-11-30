@@ -11,9 +11,9 @@
 
 In Java, [`List<E>`][list-api] is an interface, not a single concrete data structure. Different `List` implementations have different mutability rules:
 
-- [`ArrayList<E>`][arraylist-api] is a **resizable, mutable** list: you can freely call `.add(...)`, `.set(...)`, `.remove(...)`, and `Collections.sort(...)`.
-- [`Arrays.asList(...)`][arrays-aslist-api] returns a **fixed-size** list backed by an array: `.set(...)` works, but `.add(...)` and `.remove(...)` throw `UnsupportedOperationException`.
-- [`Collections.singletonList(...)`][collections-singletonlist-api] and [`List.of(...)`][list-of-api] return **unmodifiable** lists: every mutating method (`.add(...)`, `.set(...)`, `.remove(...)`) throws `UnsupportedOperationException`.
+- [`ArrayList<E>`][arraylist-api] is a **resizable, mutable** list: it supports `add()`, `remove()`, `set()`, and sorting (such as `Collections.sort()`).
+- [`Arrays.asList(...)`][arrays-aslist-api] returns a **fixed-size** list backed by an array: `add()` and `remove()` throw `UnsupportedOperationException`, but `set()` and sorting (`Collections.sort()`) are supported (modifying the backing array in place).
+- [`Collections.singletonList(...)`][collections-singletonlist-api] and [`List.of(...)`][list-of-api] return **unmodifiable lists**: mutation operations such as `add()`, `remove()`, and `set()` throw `UnsupportedOperationException`.
 
 ### Where and Why It Appears in `Poker`
 
@@ -23,7 +23,7 @@ In `PokerTest.java`, tests pass input hands to `new Poker(hands)` using `Collect
 - `getBestHands()` allocates a new mutable `List<String> bestHands = new ArrayList<>();` and updates the current winner(s) using `bestHands.add(...)` and `bestHands.set(0, ...)`.
 - `getHandRank(String hand)` copies card ranks into new `ArrayList` instances (`values`, `numericalValues`, `counts`) before mutating them with `values.set(i, ...)` and `Collections.sort(numericalValues)`.
 
-If your solution tried to sort, add to, or remove from the input `hands` list directly, tests using `Collections.singletonList(...)` or `Arrays.asList(...)` would fail with `UnsupportedOperationException`.
+`Poker` should avoid structural mutation and avoid modifying caller-owned input lists in place: calling `add()` or `remove()` on `Arrays.asList(...)`, or any mutating operation on `Collections.singletonList(...)` / `List.of(...)`, throws `UnsupportedOperationException`. When you need to build, resize, or reorder a list safely, create a mutable copy with `new ArrayList<>(...)` instead of mutating the caller's list.
 
 ### Standalone Micro-Example
 
@@ -85,7 +85,7 @@ Calling set() on Collections.singletonList(...) threw: java.lang.UnsupportedOper
 
 ### Why the Outcomes Differ
 
-`new ArrayList<>()` owns an internal resizable array, so `.set(...)` and `.add(...)` succeed. By contrast, `Arrays.asList(...)` wraps a fixed-length array (so structural changes like `.add(...)` are rejected), and `Collections.singletonList(...)` wraps a single-element immutable view (so even `.set(...)` is rejected). Whenever you need to build or reorder a result list in `Poker`, create a `new ArrayList<>()` (or copy with `new ArrayList<>(hands)`) instead of mutating the caller's list.
+`new ArrayList<>()` owns an internal resizable array, so `set()` and `add()` succeed. By contrast, `Arrays.asList(...)` wraps a fixed-length array (so structural changes like `add()` and `remove()` are rejected, even though `set()` and `Collections.sort()` work), and `Collections.singletonList(...)` is an unmodifiable list (so `add()`, `remove()`, and `set()` are all rejected). Whenever you need to build, resize, or reorder a list in `Poker` without affecting the caller's input, create a `new ArrayList<>()` (or copy with `new ArrayList<>(hands)`) instead of mutating the caller-owned list.
 
 ### Official Documentation
 

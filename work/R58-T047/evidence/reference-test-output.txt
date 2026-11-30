@@ -1,7 +1,6 @@
 Return code: 0
 
 === STDOUT ===
-Starting a Gradle Daemon (subsequent builds will be faster)
 > Task :compileJava
 > Task :processResources NO-SOURCE
 > Task :classes
@@ -85,7 +84,7 @@ PokerTest > both hands have the same pair, high card wins SKIPPED
 
 PokerTest > even though an ace is usually high, a 5-high straight flush is the lowest-scoring straight flush SKIPPED
 
-BUILD SUCCESSFUL in 2s
+BUILD SUCCESSFUL in 647ms
 3 actionable tasks: 3 executed
 Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.5.0/userguide/configuration_cache_enabling.html
 

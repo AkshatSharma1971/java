@@ -26,25 +26,43 @@ EXPECTED_PITFALL_OUTPUT = "\n".join([
 ])
 
 
+def _is_working_jdk_pair(javac_bin: Path, java_bin: Path) -> bool:
+    """Verify javac and java are executable and report a compatible Java version."""
+    if not (javac_bin.is_file() and java_bin.is_file()):
+        return False
+    jc_ver = subprocess.run([str(javac_bin), "-version"], capture_output=True, text=True, check=False)
+    jv_ver = subprocess.run([str(java_bin), "-version"], capture_output=True, text=True, check=False)
+    return jc_ver.returncode == 0 and jv_ver.returncode == 0
+
+
 def find_jdk_bin() -> tuple[str, str]:
-    """Locate working javac and java, preferring JAVA_HOME or local jdk21 over macOS /usr/bin stubs."""
+    """Locate working javac and java via JAVA_HOME, PATH, or standard OS discovery."""
     candidates: list[Path] = []
     if os.environ.get("JAVA_HOME"):
         candidates.append(Path(os.environ["JAVA_HOME"]) / "bin")
-    candidates.append(Path("/Users/akshatsharma/.gemini/antigravity/scratch/jdk21/Contents/Home/bin"))
+
+    path_javac = shutil.which("javac")
+    path_java = shutil.which("java")
+    if path_javac and path_java:
+        # Check PATH binaries before resolving symlinks, and also check resolved bin dir
+        candidates.append(Path(path_javac).parent)
+        candidates.append(Path(path_javac).resolve().parent)
+
+    if sys.platform == "darwin" and Path("/usr/libexec/java_home").is_file():
+        jh_proc = subprocess.run(["/usr/libexec/java_home"], capture_output=True, text=True, check=False)
+        if jh_proc.returncode == 0 and jh_proc.stdout.strip():
+            candidates.append(Path(jh_proc.stdout.strip()) / "bin")
 
     for bin_dir in candidates:
         jc = bin_dir / "javac"
         jv = bin_dir / "java"
-        if jc.is_file() and jv.is_file():
+        if _is_working_jdk_pair(jc, jv):
             return str(jc), str(jv)
 
-    javac = shutil.which("javac")
-    java = shutil.which("java")
-    if javac and java:
-        return javac, java
-
-    raise RuntimeError("Could not locate javac and java executables.")
+    raise RuntimeError(
+        "Could not locate a working JDK (javac and java). "
+        "Set JAVA_HOME or add a compatible JDK bin directory to PATH."
+    )
 
 
 def parse_junit_reports(report_dir: Path) -> dict[str, int]:
@@ -96,6 +114,7 @@ def parse_junit_reports(report_dir: Path) -> dict[str, int]:
 def verify_reference_exercise(
     exercise_dir: Path,
     java_home: Path | None,
+    enable_all_in_temp: bool = False,
 ) -> tuple[dict[str, int], int, str, str, str]:
     """Copy exercise to temp dir, substitute reference Poker.java, run ./gradlew test, and parse XML."""
     config_path = exercise_dir / ".meta" / "config.json"
@@ -123,6 +142,14 @@ def verify_reference_exercise(
 
         sol_file.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ref_file, sol_file)
+
+        if enable_all_in_temp:
+            filtered_lines = [
+                line
+                for line in test_file.read_text(encoding="utf-8").splitlines(keepends=True)
+                if "@Disabled" not in line
+            ]
+            test_file.write_text("".join(filtered_lines), encoding="utf-8")
 
         gradlew = tmp_exercise / "gradlew"
         if not gradlew.is_file():
@@ -253,7 +280,9 @@ def verify_micro_example(
 def write_evidence(
     evidence_dir: Path,
     counts: dict[str, int],
+    full_counts: dict[str, int],
     gradle_rc: int,
+    full_gradle_rc: int,
     gradle_stdout: str,
     gradle_stderr: str,
     gradle_version_out: str,
@@ -358,13 +387,23 @@ def write_evidence(
 
     (evidence_dir / "test-summary.txt").write_text(
         "\n".join([
+            "[1] Normal Enabled Test Suite (unmodified PokerTest.java):",
             f"Gradle return code: {gradle_rc}",
             f"Total tests in suite: {counts['total']}",
             f"Executed tests: {counts['executed']}",
             f"Passed tests: {counts['passed']}",
             f"Failed tests: {counts['failures']}",
             f"Errored tests: {counts['errors']}",
-            f"Skipped tests (disabled in PokerTest.java): {counts['skipped']}",
+            f"Skipped tests (@Disabled in PokerTest.java): {counts['skipped']}",
+            "",
+            "[2] Additional Isolated Full-Suite Check (temp copy with @Disabled removed):",
+            f"Gradle return code: {full_gradle_rc}",
+            f"Total tests in suite: {full_counts['total']}",
+            f"Executed tests: {full_counts['executed']}",
+            f"Passed tests: {full_counts['passed']}",
+            f"Failed tests: {full_counts['failures']}",
+            f"Errored tests: {full_counts['errors']}",
+            f"Skipped tests: {full_counts['skipped']}",
             "",
             "Micro-example assertions:",
             *assertions,
@@ -400,7 +439,10 @@ def main() -> int:
     java_home = Path(java_bin).resolve().parent.parent
 
     counts, gradle_rc, gradle_stdout, gradle_stderr, gradle_ver = verify_reference_exercise(
-        exercise_dir, java_home
+        exercise_dir, java_home, enable_all_in_temp=False
+    )
+    full_counts, full_gradle_rc, _, _, _ = verify_reference_exercise(
+        exercise_dir, java_home, enable_all_in_temp=True
     )
     actual_normal, actual_pitfall, assertions = verify_micro_example(
         example_java, hints_md, javac_bin, java_bin
@@ -410,7 +452,9 @@ def main() -> int:
         write_evidence(
             evidence_dir,
             counts,
+            full_counts,
             gradle_rc,
+            full_gradle_rc,
             gradle_stdout,
             gradle_stderr,
             gradle_ver,
@@ -421,11 +465,17 @@ def main() -> int:
         )
 
     print("=== R58-T047 Verification Summary ===")
-    print(f"Gradle return code: {gradle_rc}")
+    print(f"Normal enabled test suite (unmodified PokerTest.java) - Gradle rc: {gradle_rc}")
     print(
-        f"Executed: {counts['executed']}, Passed: {counts['passed']}, "
+        f"  Executed: {counts['executed']}, Passed: {counts['passed']}, "
         f"Failed: {counts['failures']}, Errors: {counts['errors']}, "
         f"Skipped: {counts['skipped']} (Total in suite: {counts['total']})"
+    )
+    print(f"Isolated full-suite check (temp copy, @Disabled removed) - Gradle rc: {full_gradle_rc}")
+    print(
+        f"  Executed: {full_counts['executed']}, Passed: {full_counts['passed']}, "
+        f"Failed: {full_counts['failures']}, Errors: {full_counts['errors']}, "
+        f"Skipped: {full_counts['skipped']} (Total in suite: {full_counts['total']})"
     )
     print("\nMicro-example expected output (normal):")
     print(EXPECTED_NORMAL_OUTPUT)
